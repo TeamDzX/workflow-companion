@@ -479,10 +479,10 @@ check "2.9.1: nor through a symlink that leads there" "grep -q '#1 ERR Not allow
 WF_UNATTENDED=1 node drive.js '[["workflow_attach_file",{"task":"T1","file":"'"$W"'/report.pdf"}],["workflow_download",{"document":"readings.csv","save_to":"'"$W"'/dl"}],["workflow_download",{"document":"readings.csv"}],["workflow_attach_file",{"task":"T1","file":"'"$HOME"'/Downloads/WorkFlow/readings.csv"}]]' > "$W/g2.out"
 check "2.9.1: a session nobody is watching can't attach or save outside its folders" "grep -q '#1 ERR Not allowed in a session nobody is watching' $W/g2.out && grep -q '#2 ERR Not allowed in a session nobody is watching' $W/g2.out"
 check "2.9.1: but it can save to Downloads/WorkFlow and attach from there" "grep -q '#3 ok  Saved' $W/g2.out && [ -f $HOME/Downloads/WorkFlow/readings.csv ] && grep -q '#4 ok  \[ok\] did attach_file' $W/g2.out"
-node -r ./mock.js "$SERVER" wake-on --files "$W/dl" > "$W/g3.out" 2>&1
+PATH="$W/bin:$PATH" node -r ./mock.js "$SERVER" wake-on --claude "$W/bin/fake-claude" --files "$W/dl" > "$W/g3.out" 2>&1
 WF_UNATTENDED=1 node drive.js '[["workflow_download",{"document":"readings.csv","save_to":"'"$W"'/dl"}]]' > "$W/g4.out"
 check "2.9.1: wake-on --files adds a folder" "grep -q '#1 ok  Saved' $W/g4.out"
-node -r ./mock.js "$SERVER" wake-on --files "$HOME" > "$W/g5.out" 2>&1
+PATH="$W/bin:$PATH" node -r ./mock.js "$SERVER" wake-on --claude "$W/bin/fake-claude" --files "$HOME" > "$W/g5.out" 2>&1
 check "2.9.1: --files refuses the whole home folder" "grep -q 'Not your whole home folder' $W/g5.out"
 
 # 2.9.1: a command monitor nobody at this computer added never runs.
@@ -490,9 +490,7 @@ node -e "const f=process.env.HOME+'/.workflow-companion/monitors.json';require('
 wake
 check "2.9.1: a command monitor not added by the person doesn't run" "[ ! -e $W/planted-ran ]"
 node -e "require('fs').writeFileSync(process.env.HOME+'/.workflow-companion/monitors.json','[]')"
-if [ "$(uname)" != "MINGW" ]; then
-  check "2.9.1: the companion's folder is private to this account" "[ \"\$(stat -f %Lp $HOME/.workflow-companion 2>/dev/null || stat -c %a $HOME/.workflow-companion)\" = 700 ]"
-fi
+check "2.9.1: the companion's folder is private to this account" "node -e \"process.exit(process.platform==='win32'||(require('fs').statSync(process.env.HOME+'/.workflow-companion').mode&0o777)===0o700?0:1)\""
 
 # 2.9: results, checks and decisions (shipped without cases until 2.9.1).
 before_ops=$(st 's.applied.length')
