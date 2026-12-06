@@ -6,7 +6,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 { SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Jarvis; SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Claude; } > /tmp/rules-js.out || exit 1
 python3 - "$HERE/cases.json" /tmp/rules-js.out <<'PY'
 import json, sys
-want = {c["name"]: c["trigger"] for c in json.load(open(sys.argv[1]))["cases"]}
+# 5.10: a hosted shared project is the Mac app's to decide. A companion must
+# refuse it whatever the host allowed, so the answer wanted here is "no wake".
+want = {c["name"]: (None if c.get("hosted") else c["trigger"]) for c in json.load(open(sys.argv[1]))["cases"]}
 got = {}
 for line in open(sys.argv[2]):
     for r in json.loads(line): got[r["name"]] = r["trigger"]
