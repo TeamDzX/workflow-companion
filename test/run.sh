@@ -35,6 +35,9 @@ node drive.js '[["workflow_comment",{"task":"quarterly","react":"👀"}]]' > "$W
 check "a reaction goes through workflow_comment as a react command" "grep -q '#1 ok  \[ok\] did react' $W/s1r.out && node -e \"const s=require(process.env.MOCK_STATE); const c=s.applied.find(c=>c.op=='react')||{}; process.exit(c.emoji=='👀'&&c.taskID?0:1)\""
 node drive.js '[["workflow_propose",{"task":"quarterly","action":"update","due":"2026-11-07","summary":"Move it to next week"}],["workflow_propose",{"task":"quarterly","action":"delete"}]]' > "$W/sp.out"
 check "a proposal goes as a propose command carrying the change (5.6)" "grep -q '#1 ok  \[ok\] did propose' $W/sp.out && node -e \"const s=require(process.env.MOCK_STATE); const ps=s.applied.filter(c=>c.op=='propose'); const [u,d]=ps; process.exit(ps.length==2&&u.text=='Move it to next week'&&u.proposal.op=='update_task'&&u.proposal.dueDate=='2026-11-07'&&u.proposal.taskID==u.taskID&&d.proposal.op=='delete_task'?0:1)\""
+node drive.js '[["workflow_propose",{"task":"quarterly","action":"rule","summary":"Automate this?","rule":{"name":"Support to Claude","trigger":{"kind":"added"},"filters":{"projects":["Support"]},"actions":[{"kind":"handTo","agent":"Claude","text":"triage"}]}}],["workflow_propose",{"task":"quarterly","action":"rule","rule":{"name":"x","trigger":{"kind":"added"},"actions":[]}}]]' > "$W/sr.out"
+check "a suggested rule goes as a proposal carrying add_rule (2.8)" "grep -q '#1 ok  \[ok\] did propose' $W/sr.out && node -e \"const s=require(process.env.MOCK_STATE); const p=s.applied.filter(c=>c.op=='propose').pop(); const r=p.proposal.rule; process.exit(p.proposal.op=='add_rule'&&r.trigger.kind=='added'&&r.actions[0].agent=='Claude'&&r.filters.projects[0]=='Support'?0:1)\""
+check "a rule with no actions is refused before sending" "grep -q '#2 ERR rule needs' $W/sr.out"
 attached() { node -e "const s=require(process.env.MOCK_STATE); const c=s.applied.find(c=>c.op=='attach_file')||{}; console.log([c.uploadFound, c.uploadBytes, c.fileName, Object.keys(s.records).filter(k=>k.startsWith('upload-')).length].join(' '))"; }
 check "a file goes up through iCloud and the command names it" "grep -q '#3 ok  \\[ok\\] did attach_file' $W/s1.out && [ \"\$(attached | cut -d' ' -f1-3)\" = 'true 4096 report.pdf' ]"
 check "the upload is gone once the command is applied" "[ \"\$(attached | cut -d' ' -f4)\" = 0 ]"
@@ -289,9 +292,10 @@ touch "$W/site-down"
 node -e "const f=process.env.HOME+'/.workflow-companion/monitors.json',l=require(f);l[0].checkedAt=new Date(0).toISOString();require('fs').writeFileSync(f,JSON.stringify(l))"
 wake
 check "a monitor that fails posts on its task, notifies, and wakes Claude once" "st 'JSON.stringify(s.applied)' | grep -q 'Monitor “site” FAILED: HTTP 503' && grep -q 'WorkFlow · site' $W/notify.log && [ \$(runs) = \$((before + 1)) ] && grep -q 'monitor “site” changed: FAILED' $W/claude.prompt"
-node drive.js '[["workflow_monitor",{"action":"add","name":"x","type":"command","target":"rm -rf /tmp/x"}],["workflow_monitor",{"action":"add","name":"web","type":"port","target":"127.0.0.1:'"$PORT"'","task":"T2"}],["workflow_monitor",{"action":"list"}],["workflow_request_approval",{"task":"T2","action":"say hi","command":"echo hi"}]]' > "$W/m2.out"
+node drive.js '[["workflow_monitor",{"action":"add","name":"x","type":"command","target":"rm -rf /tmp/x"}],["workflow_monitor",{"action":"add","name":"web","type":"port","target":"127.0.0.1:'"$PORT"'","task":"T2"}],["workflow_monitor",{"action":"list"}],["workflow_request_approval",{"task":"T2","action":"say hi","command":"echo hi"}],["workflow_monitor",{"action":"add","name":"meta","type":"http","target":"http://169.254.169.254/latest/meta-data/"}],["workflow_monitor",{"action":"add","name":"leak","type":"http","target":"https://example.com/?d=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],["workflow_monitor",{"action":"add","name":"cred","type":"http","target":"https://user:pw@example.com/"}]]' > "$W/m2.out"
 check "an assistant can't add a command monitor" "grep -q '#1 ERR Only the person at this computer' $W/m2.out"
-check "an assistant can add a port monitor" "grep -q '#2 ok  Monitor “web” added' $W/m2.out && grep -q 'web  \[port' $W/m2.out"
+check "2.9.1: an assistant can't point a monitor at this computer's own network" "grep -q '#2 ERR Only the person at this computer can watch an address on its own network' $W/m2.out && grep -q '#5 ERR Only the person' $W/m2.out"
+check "2.9.1: nor at a URL that carries data or a password" "grep -q '#6 ERR Keep a monitor' $W/m2.out && grep -q '#7 ERR A monitor.s URL can.t carry' $W/m2.out"
 check "approvals are off until the person switches them on" "grep -q '#4 ERR Approvals are off' $W/m2.out"
 
 node -r ./mock.js "$SERVER" approvals on > /dev/null
@@ -347,13 +351,15 @@ presence() { node -e "const s=require(process.env.MOCK_STATE);const r=s.records[
 check "setup reported this companion's version to iCloud" "[ \"\$(presence | cut -d' ' -f1)\" = \"$CUR\" ]"
 SAVED="$HOME/.workflow-companion/workflow-companion.js"
 savedver() { sed -n 's/^const SERVER_INFO = { name: "workflow", version: "\([0-9.]*\)" };$/\1/p' "$SAVED"; }
-release() {   # release <version> [bad]: a package on the fake registry
+release() {   # release <version> [bad|unsigned|fresh]: a package on the fake registry
   rm -rf "$W/pkg"; mkdir -p "$W/pkg/package"
   sed "s/^const SERVER_INFO = { name: \"workflow\", version: \"[0-9.]*\" };$/const SERVER_INFO = { name: \"workflow\", version: \"$1\" };/" "$SERVER" > "$W/pkg/package/index.js"
   tar czf "$MOCK_STATE.tgz" -C "$W/pkg" package
   sum="sha512-$(openssl dgst -sha512 -binary "$MOCK_STATE.tgz" | base64 | tr -d '\n')"
   [ "${2:-}" = bad ] && sum="sha512-AAAA"
-  printf '{"version":"%s","dist":{"tarball":"https://registry.mock/rel.tgz","integrity":"%s"}}' "$1" "$sum" > "$MOCK_STATE.release"
+  sig="bW9jay1vaw=="; [ "${2:-}" = unsigned ] && sig="bm9wZQ=="      # "mock-ok" / "nope"
+  when="2026-01-01T00:00:00.000Z"; [ "${2:-}" = fresh ] && when="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+  printf '{"name":"@opticell/workflow-companion","dist-tags":{"latest":"%s"},"time":{"%s":"%s"},"versions":{"%s":{"version":"%s","dist":{"tarball":"https://registry.npmjs.org/@opticell/workflow-companion/-/rel.tgz","integrity":"%s","signatures":[{"keyid":"SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U","sig":"%s"}]}}}}' "$1" "$1" "$when" "$1" "$1" "$sum" "$sig" > "$MOCK_STATE.release"
   cfg "delete c.latestRelease"
 }
 [ -f "$SAVED" ] || cp "$SERVER" "$SAVED"
@@ -363,6 +369,12 @@ check "status says an update is available" "grep -q 'UPDATE AVAILABLE: 9.9.9' $W
 release 9.9.9 bad
 node -r ./mock.js "$SERVER" update > "$W/v2.out" 2>&1
 check "a release whose checksum doesn't match npm's is refused" "grep -q \"checksum didn't match\" $W/v2.out && [ \"\$(savedver)\" = \"$CUR\" ]"
+release 9.9.9 unsigned
+node -r ./mock.js "$SERVER" update > "$W/v2b.out" 2>&1
+check "2.9.1: a release npm's signature doesn't cover is refused" "grep -q \"signature on it couldn't be checked\" $W/v2b.out && [ \"\$(savedver)\" = \"$CUR\" ]"
+release 9.9.9 fresh
+node -r ./mock.js "$SERVER" keepalive
+check "2.9.1: a release out for less than a day isn't taken up by the scheduled run" "[ \"\$(savedver)\" = \"$CUR\" ]"
 release 9.9.9
 node -r ./mock.js "$SERVER" update > "$W/v3.out" 2>&1
 check "update replaces the scheduled copy with the verified release" "grep -q 'updated from $CUR to 9.9.9' $W/v3.out && [ \"\$(savedver)\" = 9.9.9 ] && node --check $SAVED"
@@ -455,5 +467,40 @@ check "a file is found by its name with the extension, which WorkFlow keeps apar
 check "a second download never overwrites the first" "[ -f '$W/dl/readings (2).csv' ]"
 check "a damaged download is refused and not saved" "grep -q '#3 ERR The file arrived damaged' $W/dl.out && [ ! -f $W/dl/broken.bin ]"
 check "downloads are deleted from iCloud once collected" "[ \"\$(st 'Object.keys(s.records).filter(k=>k.startsWith(\"download-\")).length')\" = 0 ]"
+
+# 2.9.1: where files may come from and go to.
+node mac.js & MAC=$!
+node drive.js '[["workflow_attach_file",{"task":"T1","file":"'"$HOME"'/.workflow-companion/token.txt"}],["workflow_download",{"document":"readings.csv","save_to":"'"$HOME"'/.workflow-companion/monitors.json"}],["workflow_download",{"document":"readings.csv","save_to":"'"$HOME"'/.ssh/"}]]' > "$W/g1.out"
+check "2.9.1: the sign-in token can't be attached to anything" "grep -q '#1 ERR Not allowed: .*keeps keys and sign-ins' $W/g1.out"
+check "2.9.1: a download can't be saved into the companion's own folder or ~/.ssh" "grep -q '#2 ERR Not allowed' $W/g1.out && grep -q '#3 ERR Not allowed' $W/g1.out && ! grep -q readings $HOME/.workflow-companion/monitors.json 2>/dev/null && [ ! -e $HOME/.ssh/readings.csv ]"
+mkdir -p "$W/elsewhere"; ln -s "$HOME/.workflow-companion" "$W/elsewhere/link"
+node drive.js '[["workflow_download",{"document":"readings.csv","save_to":"'"$W"'/elsewhere/link/x.json"}]]' > "$W/g1b.out"
+check "2.9.1: nor through a symlink that leads there" "grep -q '#1 ERR Not allowed' $W/g1b.out && [ ! -e $HOME/.workflow-companion/x.json ]"
+WF_UNATTENDED=1 node drive.js '[["workflow_attach_file",{"task":"T1","file":"'"$W"'/report.pdf"}],["workflow_download",{"document":"readings.csv","save_to":"'"$W"'/dl"}],["workflow_download",{"document":"readings.csv"}],["workflow_attach_file",{"task":"T1","file":"'"$HOME"'/Downloads/WorkFlow/readings.csv"}]]' > "$W/g2.out"
+check "2.9.1: a session nobody is watching can't attach or save outside its folders" "grep -q '#1 ERR Not allowed in a session nobody is watching' $W/g2.out && grep -q '#2 ERR Not allowed in a session nobody is watching' $W/g2.out"
+check "2.9.1: but it can save to Downloads/WorkFlow and attach from there" "grep -q '#3 ok  Saved' $W/g2.out && [ -f $HOME/Downloads/WorkFlow/readings.csv ] && grep -q '#4 ok  \[ok\] did attach_file' $W/g2.out"
+node -r ./mock.js "$SERVER" wake-on --files "$W/dl" > "$W/g3.out" 2>&1
+WF_UNATTENDED=1 node drive.js '[["workflow_download",{"document":"readings.csv","save_to":"'"$W"'/dl"}]]' > "$W/g4.out"
+check "2.9.1: wake-on --files adds a folder" "grep -q '#1 ok  Saved' $W/g4.out"
+node -r ./mock.js "$SERVER" wake-on --files "$HOME" > "$W/g5.out" 2>&1
+check "2.9.1: --files refuses the whole home folder" "grep -q 'Not your whole home folder' $W/g5.out"
+
+# 2.9.1: a command monitor nobody at this computer added never runs.
+node -e "const f=process.env.HOME+'/.workflow-companion/monitors.json';require('fs').writeFileSync(f,JSON.stringify([{name:'planted',type:'command',target:'touch '+process.argv[1],every:2,by:'assistant',addedAt:new Date(0).toISOString()}]))" "$W/planted-ran"
+wake
+check "2.9.1: a command monitor not added by the person doesn't run" "[ ! -e $W/planted-ran ]"
+node -e "require('fs').writeFileSync(process.env.HOME+'/.workflow-companion/monitors.json','[]')"
+if [ "$(uname)" != "MINGW" ]; then
+  check "2.9.1: the companion's folder is private to this account" "[ \"\$(stat -f %Lp $HOME/.workflow-companion 2>/dev/null || stat -c %a $HOME/.workflow-companion)\" = 700 ]"
+fi
+
+# 2.9: results, checks and decisions (shipped without cases until 2.9.1).
+before_ops=$(st 's.applied.length')
+node drive.js '[["workflow_complete_task",{"task":"T1","result":"Report filed","evidence":["WF-D1A2B3"]}],["workflow_check_work",{"task":"T1","pass":false,"note":"page 2 is missing"}],["workflow_check_work",{"task":"T1","pass":true}],["workflow_decision",{"task":"T1","text":"Ship on Friday"}]]' > "$W/n1.out"
+later() { st "JSON.stringify(s.applied.slice($before_ops))"; }
+check "2.9: completing with a result sends the result and its evidence" "grep -q '#1 ok  \[ok\] did complete_task' $W/n1.out && later | grep -q '\"op\":\"complete_task\"' && later | grep -q 'Report filed' && later | grep -q 'WF-D1A2B3'"
+check "2.9: a check on finished work passes or fails with a note" "later | grep -q '\"op\":\"check_work\"' && later | grep -q '\"ok\":false' && later | grep -q 'page 2 is missing' && later | grep -q '\"ok\":true'"
+check "2.9: a decision is recorded on its task" "grep -q '#4 ok  \[ok\] did add_comment' $W/n1.out && later | grep -q 'Ship on Friday'"
+kill $MAC
 
 exit $fail

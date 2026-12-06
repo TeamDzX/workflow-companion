@@ -155,9 +155,13 @@ npx -y @opticell/workflow-companion wake-on
 - **Windows:** a scheduled task normally runs only while the user is logged
   in. To run while logged off, change the task "WorkFlow Companion wake" to
   "Run whether user is logged on or not" in Task Scheduler.
-- `--workdir` sets the folder sessions start in (your home folder otherwise),
-  `--model` the Claude model, `--claude` the path to Claude Code if it isn't
-  found. `--skip-existing` treats what's already queued as handled.
+- Sessions start in `Downloads/WorkFlow` in your home folder, and can only save
+  files to and attach files from there. `--workdir` names another folder to
+  start in (not the home folder itself) and `--files <folder>` adds one more
+  they may use; `--files none` clears those. They never read or write where
+  keys and sign-ins are kept (`~/.ssh`, `~/.workflow-companion` and similar).
+- `--model` sets the Claude model, `--claude` the path to Claude Code if it
+  isn't found. `--skip-existing` treats what's already queued as handled.
 - The log is `~/.workflow-companion/wake.log`. `wake-off` stops it all.
 
 ## Staying up to date

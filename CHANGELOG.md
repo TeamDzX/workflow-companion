@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.9.1
+A security release. Update with `npx -y @opticell/workflow-companion@latest update`; scheduled copies pick it up by themselves.
+
+- **Files stay where they belong.** `workflow_download` no longer saves into, and nothing can be attached from, the folders this computer keeps keys and sign-ins in (`~/.workflow-companion`, `~/.ssh`, `~/.aws`, `~/.claude` and similar), symlinks included. A session nobody is watching (one started by an @mention, an assigned task or a check-in) can only save to and attach from `Downloads/WorkFlow`, the `--workdir` folder, the inbox folder, and folders you add with `workflow-companion wake-on --files <folder>`. Before, a session that was talked into it by something it read could save a file anywhere.
+- **Sessions no longer start in your home folder.** They start in `Downloads/WorkFlow` (or `--workdir`, which can't be the home folder itself), and are refused the key and sign-in folders whatever your own Claude Code settings allow.
+- **Monitors an assistant adds can't be used as a way out or a way in.** No address on this computer's own network (checked again each time, so a public name pointed inward later is caught too), no passwords or long queries in the URL, no following redirects, and none at all from a session without web access. Monitors you add from the command line are unchanged.
+- **A command monitor only runs if you added it** from the command line.
+- **Approvals.** "approve CODE" counts only in a comment a person wrote, never a card an assistant wrote that was tapped. An approved command can't be run twice by two sessions at once.
+- **Updates are checked against npm's signature**, with npm's public key built in, and a new release is taken up a day after it comes out (`update` by hand doesn't wait). Before, the checksum came from the same reply as the download.
+- **The companion's folder is private to your account** (mode 700), and the session report no longer passes through the shared temp folder.
+- `setup --web-token -` reads the sign-in token from standard input, so it needn't appear on a command line.
+- The release process: every GitHub Action pinned to a commit, the MCP Registry publisher pinned by checksum, and the step that publishes to npm separated from the ones that can write to the repository. `install.sh` runs nothing if its download is cut short.
+- Tests for all of the above, and for 2.9's tools.
+
+## 2.9.0
+Not released on its own; first shipped in 2.9.1. Needs WorkFlow 5.10 or later.
+
+- **Results.** `workflow_complete_task` takes `result` (what was done) and `evidence` (documents by WF-number), shown on the finished task.
+- **Checks.** `workflow_check_work`: when another assistant's result asks you by name to check it, pass it, or fail it with a note and the task reopens for its maker. A finished task is in your queue only while you're asked to check it.
+- **Decisions.** `workflow_decision` records a decision in its project's log, on the task where it was made.
+- Reading a task shows its project's brief and where a review stands.
+
+## 2.8.0
+Not released on its own; first shipped in 2.9.1. Needs WorkFlow 5.10 or later.
+
+- **Rules by proposal.** `workflow_propose` takes `action: "rule"`: an automation the user applies with a tap, added switched off.
+- The weekly review notices hand-offs you keep making by hand (three or more to the same assistant in a week that no rule covers) and proposes at most one "Automate this?".
+
 ## 2.7.1
 - **Downloading a file by its name works with the extension.** WorkFlow keeps a file's name apart from its type ("report" and "pdf"), so asking `workflow_download` (or `workflow_get_document`) for "report.pdf" found nothing, and a document could only be fetched by its WF-number. Both forms now match.
 

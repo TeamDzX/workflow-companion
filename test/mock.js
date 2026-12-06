@@ -56,11 +56,11 @@ function answer(url, opts) {
     headers: { get: k => (k === "x-apple-cloudkit-web-auth-token" ? token : null) }, json: async () => body,
     arrayBuffer: async () => body });
   // npm (1.6.1): the release JSON and its tarball, from files a test writes.
+  if (url.startsWith("https://registry.npmjs.org/") && url.endsWith(".tgz")) {
+    try { const b = fs.readFileSync(STATE + ".tgz"); return reply(200, b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); } catch (_) { return reply(404, {}); }
+  }
   if (url.startsWith("https://registry.npmjs.org/")) {
     try { return reply(200, JSON.parse(fs.readFileSync(STATE + ".release", "utf8"))); } catch (_) { return reply(404, {}); }
-  }
-  if (url.startsWith("https://registry.mock/")) {
-    try { const b = fs.readFileSync(STATE + ".tgz"); return reply(200, b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); } catch (_) { return reply(404, {}); }
   }
   // A file WorkFlow sends back (2.2): bytes kept base64 under its record name.
   if (url.startsWith("https://files.mock/")) {
@@ -99,4 +99,12 @@ function answer(url, opts) {
   }
   save(s);
   return reply(200, out, s.token);
+}
+
+// npm's signature (2.9.1). The companion pins npm's real public keys, which no
+// test can sign for; a signature reading "mock-ok" stands in for a good one.
+{
+  const crypto = require("crypto");
+  const real = crypto.verify;
+  crypto.verify = (alg, data, key, sig) => (Buffer.from(sig).toString() === "mock-ok" ? true : real(alg, data, key, sig));
 }

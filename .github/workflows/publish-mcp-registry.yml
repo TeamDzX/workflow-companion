@@ -1,5 +1,6 @@
-# Publishes server.json to the official MCP Registry. GitHub OIDC proves this
-# repo belongs to TeamDzX, which owns the io.github.TeamDzX/* namespace.
+# Publishes server.json to the official MCP Registry when server.json changes on main, or by hand (the
+# Release workflow also does it after each release). GitHub OIDC proves this repo belongs
+# to TeamDzX, which owns the io.github.TeamDzX/* namespace.
 name: Publish to MCP Registry
 on:
   workflow_dispatch:
@@ -13,10 +14,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install mcp-publisher
-        run: |
-          curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - name: Install mcp-publisher (pinned)
+        run: bash .github/mcp-publisher.sh
       - name: Log in with GitHub OIDC
         run: ./mcp-publisher login github-oidc
       - name: Publish

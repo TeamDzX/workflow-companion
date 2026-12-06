@@ -4,32 +4,43 @@
 #   3. publish to npm (Trusted Publishing: GitHub OIDC, no stored npm token)
 #   4. a GitHub Release with the Claude Desktop bundle and the changelog
 #   5. server.json updated and published to the MCP Registry
+#
+# Three jobs, so that no step holds more than it needs (2.9.1):
+#   publish   may publish to npm; cannot write to this repo
+#   release   may write to this repo (the Release, server.json); cannot publish
+#   registry  runs someone else's program (mcp-publisher, pinned by version
+#             and checksum); can do neither of the above
+# Every action is pinned to a commit, and npm to a version.
 name: Release
 on:
   push:
     tags: ["v*"]
-permissions:
-  contents: write
-  id-token: write
+permissions: {}
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write          # npm Trusted Publishing
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - name: Trusted Publishing needs npm 11.5.1 or later
-        run: npm install -g npm@latest
+        run: npm install -g npm@11.21.3
 
       - name: The tag matches the source
+        id: version
         run: |
           V=$(sed -n 's/^const SERVER_INFO = { name: "workflow", version: "\([0-9.]*\)" };$/\1/p' src/index.js)
           echo "source $V, tag ${GITHUB_REF_NAME}"
           [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "::error::tag ${GITHUB_REF_NAME} doesn't match src/index.js ($V)"; exit 1; }
-          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
 
       - name: Tests
         run: bash test/run.sh
@@ -44,13 +55,32 @@ jobs:
       - name: Publish to npm
         run: cd dist/package && npm publish --provenance --access public
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with:
+          name: bundle
+          path: dist/WorkFlow.mcpb
+          if-no-files-found: error
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # the GitHub Release, and server.json on main
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { ref: main }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with: { name: bundle, path: dist }
+
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          awk -v v="## $VERSION" '$0==v{on=1;next} /^## /{if(on)exit} on' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "WorkFlow companion $VERSION" > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/WorkFlow.mcpb --title "$VERSION" --notes-file notes.md
+          awk -v v="## $VERSION" '$0==v{on=1;next} /^## /{if(on)exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || echo "WorkFlow companion $VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/WorkFlow.mcpb --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Update server.json
         run: |
@@ -71,13 +101,24 @@ jobs:
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "server.json: $VERSION" && git push origin HEAD:main || echo "server.json unchanged"
+          git commit -m "server.json: $VERSION" server.json && git push origin HEAD:main || echo "server.json unchanged"
 
+  registry:
+    needs: [publish, release]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write          # proves this repo to the MCP Registry, nothing else
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { ref: main, persist-credentials: false }
       - name: Publish to the MCP Registry
-        continue-on-error: true
         run: |
           # The registry checks npm, which takes a few minutes to show a new version.
           for i in $(seq 1 40); do curl -fsS "https://registry.npmjs.org/@opticell/workflow-companion/$VERSION" >/dev/null 2>&1 && break; sleep 15; done
-          curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          bash .github/mcp-publisher.sh
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish

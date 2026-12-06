@@ -133,6 +133,23 @@ rv = s.dailyStep(empty, at(16, 30, 30), { statePath });
 check("nothing to review: no session", rv && rv.kind === "review" && rv.skipped);
 check("the review prompt names the week's note", /Week of 26 Oct/.test(s.reviewPrompt(s.reviewFacts(weekly("friday"), at(16, 30, 30)))));
 
+// Suggested automations (2.8, WorkFlow 5.10): repeated hand-offs this week.
+const handed = (n, extra = {}) => { const b = weekly("friday");
+  for (let i = 0; i < n; i++) b.tasks.push({ id: `H${i}`, title: `Support ${i}`, project: "Support", status: "To Do", hasDueDate: false,
+    dueDate: iso(at(9)), updatedAt: iso(at(10, 0, 29)), createdAt: iso(at(9, 0, 29)),
+    comments: [{ author: "Alex", authorID: "_alex", text: `@Claude ${extra.text || "please triage this"}`, timestamp: iso(at(10, 0, 29)) }] });
+  if (extra.automations) b.automations = extra.automations;
+  return b; };
+let hints = s.reviewFacts(handed(3), at(16, 30, 30)).automationHints || [];
+check("automation hint: three hand-offs to Claude in Support this week", hints.length === 1 && hints[0].assistant === "Claude"
+  && hints[0].project === "Support" && hints[0].count === 3 && hints[0].examples.length === 3);
+check("automation hint: two isn't a pattern", !s.reviewFacts(handed(2), at(16, 30, 30)).automationHints);
+check("automation hint: a rule's own hand-offs don't count", !s.reviewFacts(handed(4, { text: "triage ⚡ Support rule" }), at(16, 30, 30)).automationHints);
+check("automation hint: not when a rule already covers it",
+  !s.reviewFacts(handed(4, { automations: [{ name: "x", rule: "When a task is added, in Support: hand to Claude", on: true }] }), at(16, 30, 30)).automationHints);
+check("automation hint: the review prompt asks for one rule proposal", /action rule/.test(s.reviewPrompt(s.reviewFacts(handed(3), at(16, 30, 30)))));
+check("automation hint: no hint, no rule step", !/action rule/.test(s.reviewPrompt(s.reviewFacts(weekly("friday"), at(16, 30, 30)))));
+
 // Follow-up drafts and suggested steps (2.7, WorkFlow 5.9).
 const fresh = () => { reset(); fs.writeFileSync(statePath, JSON.stringify({ briefDay: "2026-10-26" })); };
 const silent = (days, extra = {}) => { const b = base(); b.assistant.replyDrafts = "onRequest";

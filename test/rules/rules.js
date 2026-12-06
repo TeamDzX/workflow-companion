@@ -19,8 +19,8 @@ const out = [];
 for (const c of cases.filter(c => c.agent === who)) {
   const comments = c.comments.map(([by, text], i) => ({
     id: `c${i}`, text, timestamp: new Date(base + i * 60000).toISOString(),
-    author: by === "person" ? "Alex" : by === "self" ? who : by,
-    authorID: by === "person" ? "_alex" : idOf(by === "self" ? who : by),
+    author: by === "person" ? "Alex" : by === "member" ? "Sam" : by === "self" ? who : by,
+    authorID: by === "person" ? "_alex" : by === "member" ? "_sam" : idOf(by === "self" ? who : by),
   }));
   const project = c.shared ? "Client" : who === "Claude" && c.assigned ? "Claude" : "Ops";
   const snap = { tasks: [{ id: "T", title: c.name, status: "To Do", project, assignee: c.assigned ? who : "", comments }],
