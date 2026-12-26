@@ -8,20 +8,20 @@
     "source": "github"
   },
   "websiteUrl": "https://www.opticell-limited.com/companion",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@opticell/workflow-companion",
-      "version": "2.9.1",
+      "version": "2.10.0",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/TeamDzX/workflow-companion/releases/download/v2.9.1/WorkFlow.mcpb",
-      "fileSha256": "9f7d38215f79a1f6b72fda0912f60e9f7785dc57a3fc4566e8219d1550f12a2d",
+      "identifier": "https://github.com/TeamDzX/workflow-companion/releases/download/v2.10.0/WorkFlow.mcpb",
+      "fileSha256": "45a577f5c447f5e43f38506d6518ca954fe30c2d5d93b4c1b11fcb773490d647",
       "transport": {
         "type": "stdio"
       }
