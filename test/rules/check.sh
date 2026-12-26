@@ -3,7 +3,7 @@
 # in WorkFlow's own repo, against the same cases.json).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-{ SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Jarvis; SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Claude; } > /tmp/rules-js.out || exit 1
+{ SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Jarvis; SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Claude; SERVER="$HERE/../../src/index.js" node "$HERE/rules.js" Mac; } > /tmp/rules-js.out || exit 1
 python3 - "$HERE/cases.json" /tmp/rules-js.out <<'PY'
 import json, sys
 # 5.10: a hosted shared project is the Mac app's to decide. A companion must

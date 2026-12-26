@@ -801,6 +801,127 @@
     ]
    ],
    "trigger": null
+  },
+  {
+   "name": "renamed: @Mac calls the Mac's assistant",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "@Mac can you look?"
+    ]
+   ],
+   "trigger": 0
+  },
+  {
+   "name": "renamed: any case, mid-sentence",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "could @mac, please, check"
+    ]
+   ],
+   "trigger": 0
+  },
+  {
+   "name": "renamed: the old name calls nobody",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "@Claude can you look?"
+    ]
+   ],
+   "trigger": null
+  },
+  {
+   "name": "renamed: another assistant's @Mac calls it",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "sort this out"
+    ],
+    [
+     "Jarvis",
+     "@Mac over to you"
+    ]
+   ],
+   "trigger": 1
+  },
+  {
+   "name": "renamed: its own reply closes the request",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "@Mac look"
+    ],
+    [
+     "self",
+     "done"
+    ],
+    [
+     "Jarvis",
+     "noted"
+    ]
+   ],
+   "trigger": 0
+  },
+  {
+   "name": "renamed: a longer word is not a mention",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "ask @Macbook or @Mac2"
+    ]
+   ],
+   "trigger": null
+  },
+  {
+   "name": "renamed: an email address is not a mention",
+   "agent": "Mac",
+   "comments": [
+    [
+     "person",
+     "write to sam@mac.com"
+    ]
+   ],
+   "trigger": null
+  },
+  {
+   "name": "renamed: a follow-up on a task assigned to it",
+   "agent": "Mac",
+   "assigned": true,
+   "comments": [
+    [
+     "person",
+     "first"
+    ],
+    [
+     "self",
+     "ok"
+    ],
+    [
+     "person",
+     "and this"
+    ]
+   ],
+   "trigger": 2
+  },
+  {
+   "name": "renamed: never in a shared project",
+   "agent": "Mac",
+   "shared": true,
+   "comments": [
+    [
+     "person",
+     "@Mac look"
+    ]
+   ],
+   "trigger": null
   }
  ]
 }

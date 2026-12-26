@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.0
+Works with every WorkFlow the last version did. Questions and the Agent Inbox need WorkFlow 6.1 or later; following a renamed assistant needs the WorkFlow update that adds Assistant Name.
+
+- **Questions you answer with a tap.** `workflow_ask` puts one yes/no question on your phone with Allow, Allow until a date, or Refuse, and can fill in what the assistant would answer. Each question is a small task of its own ("Decide: …"), so answering it doesn't close the task being worked on. With waking on, the answer wakes the assistant on that task. Only a person's answer counts, a question closed without an answer isn't taken as a yes, and nothing can be asked from a shared project.
+- **The Agent Inbox shows how a session ended.** Sessions the companion starts now report done, and waiting for your answer, as well as working and stuck, with unread marks and alerts. One row per computer.
+- **A mention in passing is left alone.** A session started because another assistant only named this one (a thank-you, an FYI) is told to leave the task as it is, rather than commenting and changing its status line.
+- **Follows the Mac's assistant when it's renamed.** Handing work to "Claude" reaches it under its new name, and no companion can take that name.
+- **Fixed: "The iCloud sign-in has ended" when it hadn't.** Two companion processes starting a request at the same moment could use the same one-time token, and one was refused. The same gap could have let two sessions start at once.
+- **Fixed: an answer lost when a session couldn't start.** If Claude Code failed to start after you answered an approval, the retry no longer knew about the answer.
+
 ## 2.9.1
 A security release. Update with `npx -y @opticell/workflow-companion@latest update`; scheduled copies pick it up by themselves.
 

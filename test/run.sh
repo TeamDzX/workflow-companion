@@ -50,6 +50,7 @@ node drive.js "$C" > "$W/a.out" & A=$!; node drive.js "$C" > "$W/b.out" & B=$!; 
 check "three processes at once: every receipt reaches its sender" "[ \$(cat $W/a.out $W/b.out $W/c.out | grep -c 'did add_comment') = 6 ]"
 check "no token was ever refused" "[ \"\$(st s.rejected)\" = 0 ] && [ \"\$(cat $HOME/.workflow-companion/token.txt)\" = \"\$(st s.token)\" ]"
 receipts_left() { node -e "const s=require(process.env.MOCK_STATE);console.log(Object.keys(s.records).filter(k=>k.startsWith('receipt-')).length)"; }
+check "2.10: a lock its owner hasn't signed yet is left alone" "node lock.js"
 check "receipts are deleted from iCloud" "[ \"\$(receipts_left)\" = 0 ]"
 kill $MAC
 
@@ -139,6 +140,7 @@ check "setup tells you how to switch waking on" "grep -q 'workflow-companion wak
   echo "[ -n \"\${FAKE_SEND:-}\" ] && node '$HERE/drive.js' '[[\"workflow_comment\",{\"task\":\"T3\",\"text\":\"picked up\"}]]' > /dev/null"
   # 1.9: answer a self-test the way Claude would, by setting the status line.
   echo "if grep -q 'scheduled self-test' '$W/claude.prompt' && [ -n \"\${FAKE_CANARY_FAIL:-}\" ]; then echo \"You've reached your usage limit\"; exit 1; fi; if grep -q 'scheduled self-test' '$W/claude.prompt' && [ -z \"\${FAKE_EXIT:-}\" ]; then T=\$(sed -n 's/.*with task \"\\([^\"]*\\)\".*/\\1/p' '$W/claude.prompt'); N=\$(sed -n 's/.*status_line \"self-test \\([0-9a-f]*\\)\".*/\\1/p' '$W/claude.prompt'); node '$HERE/drive.js' \"[[\\\"workflow_update_task\\\",{\\\"task\\\":\\\"\$T\\\",\\\"status_line\\\":\\\"self-test \$N\\\"}]]\" > /dev/null; fi"
+  echo "[ -n \"\${FAKE_ASK:-}\" ] && node '$HERE/drive.js' '[[\"workflow_ask\",{\"task\":\"T3\",\"question\":\"Ship it?\"}]]' > /dev/null"
   echo 'exit ${FAKE_EXIT:-0}'
 } > "$W/bin/fake-claude"
 chmod +x "$W/bin/fake-claude"
@@ -431,7 +433,7 @@ node -e "const f=process.env.MOCK_STATE,s=require(f);s.expired=false;require('fs
 
 # 2.0: the merged tools. Old names still answer; only the 15 are listed.
 listed() { printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | node -r ./mock.js "$SERVER" --cloud 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const t=JSON.parse(d.trim().split('\n').pop()).result.tools;console.log(t.length, t.map(x=>x.name).join(' '))})"; }
-check "eighteen tools are listed (2.2 adds workflow_propose, workflow_brief and workflow_download), none of the old ones" "[ \"\$(listed | cut -d' ' -f1)\" = 18 ] && ! listed | grep -qw workflow_set_status_line && listed | grep -qw workflow_list && listed | grep -qw workflow_download"
+check "nineteen tools are listed (2.2 adds workflow_propose, workflow_brief and workflow_download, 2.10 workflow_ask), none of the old ones" "[ \"\$(listed | cut -d' ' -f1)\" = 19 ] && ! listed | grep -qw workflow_set_status_line && listed | grep -qw workflow_list && listed | grep -qw workflow_download"
 node mac.js & MAC=$!
 n0=$(st 's.applied.length')
 node drive.js '[["workflow_list",{"query":"backup"}],["workflow_list",{"kind":"notes"}],["workflow_get",{"id":"quarterly"}],["workflow_get",{"id":"N1"}],["workflow_get",{"id":"nothing like it"}],
@@ -499,6 +501,56 @@ later() { st "JSON.stringify(s.applied.slice($before_ops))"; }
 check "2.9: completing with a result sends the result and its evidence" "grep -q '#1 ok  \[ok\] did complete_task' $W/n1.out && later | grep -q '\"op\":\"complete_task\"' && later | grep -q 'Report filed' && later | grep -q 'WF-D1A2B3'"
 check "2.9: a check on finished work passes or fails with a note" "later | grep -q '\"op\":\"check_work\"' && later | grep -q '\"ok\":false' && later | grep -q 'page 2 is missing' && later | grep -q '\"ok\":true'"
 check "2.9: a decision is recorded on its task" "grep -q '#4 ok  \[ok\] did add_comment' $W/n1.out && later | grep -q 'Ship on Friday'"
+
+# 2.10: questions, on their own task, and the Agent Inbox (WorkFlow 6.1).
+version() { node -e "const f=process.env.MOCK_STATE,s=require(f);s.records.status.fields.appVersion.value='$1';s.records.status.fields.aliveAt.value=Date.now();require('fs').writeFileSync(f,JSON.stringify(s))"; }
+live() { st "(s.live||[]).slice($1).map(c=>c.state).join()"; }
+rm -f "$HOME/.workflow-companion/wake.lock"
+wake > /dev/null 2>&1   # nothing left over from the tests above
+version 6.0.1; n=$(st 's.applied.length')
+node drive.js '[["workflow_ask",{"task":"T2","question":"Go?"}]]' > "$W/q0.out"
+check "2.10: a WorkFlow without decision cards isn't asked, and nothing is left behind" "grep -q 'has no decision cards' $W/q0.out && [ \"\$(st 's.applied.length')\" = $n ]"
+check "2.10: nor is it sent inbox reports" "[ \"\$(st '(s.live||[]).length')\" = 0 ]"
+version 6.3.3
+node drive.js '[["workflow_ask",{"task":"T2","question":"Take the site down tonight?","detail":"About 10 minutes.","suggest":"allow until","suggest_until":"2027-01-31","suggest_reason":"quiet hours"}],["workflow_ask",{"code":"K7M2"}],["workflow_ask",{"task":"T4","question":"Go?"}],["workflow_ask",{"task":"T2","question":"Go?","suggest":"allow until"}],["workflow_ask",{"task":"T2"}]]' > "$W/q1.out"
+asked() { st "JSON.stringify(s.applied.slice($n))"; }
+check "2.10: a question goes on a task of its own, never the one being worked on" "asked | grep -q '\"title\":\"Decide: Take the site down tonight?\"' && node -e \"const s=require(process.env.MOCK_STATE),[t,q]=s.applied.slice($n);process.exit(t.op==='create_task'&&q.op==='ask_decision'&&q.taskID.startsWith('NEW-')&&!s.applied.slice($n)[2]?0:1)\""
+check "2.10: the suggestion is worded as WorkFlow reads it" "asked | grep -q 'About 10 minutes.\\\\nSuggested by Server: allow until 2027-01-31 — quiet hours'"
+check "2.10: until it's answered, it says so" "grep -q '#2 ok  K7M2: not answered yet' $W/q1.out"
+check "2.10: no question from a shared project, without a date, or without a question" "grep -q '#3 ERR Not from a task in a shared project' $W/q1.out && grep -q '#4 ERR .*needs suggest_until' $W/q1.out && grep -q '#5 ERR Give question' $W/q1.out"
+Q=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.env.HOME+'/.workflow-companion/decisions.json'))[0].taskID)")
+before=$(runs)
+node bump.js q1 agent.claude Claude "🗳 Decided K7M2: allow" "$Q"; wake
+node bump.js q2 _a Alex "🗳 Decided ZZZZ: allow" "$Q"; wake
+check "2.10: another assistant's answer, or another question's, counts for nothing" "[ \$(runs) = $before ]"
+node bump.js q3 _a Alex "🗳 Decided K7M2: allow until 2027-01-31 — not on Friday" "$Q"
+l0=$(st '(s.live||[]).length')
+FAKE_EXIT=1 wake
+check "2.10: the answer wakes it on the task it asked from" "[ \$(runs) = $((before + 1)) ] && grep -q 'Rotate the backups: id T2, your question “Take the site down tonight?” was answered by Alex: allow until 2027-01-31 — not on Friday' $W/claude.prompt"
+FAKE_SEND=1 wake
+check "2.10: a session that couldn't start gets the answer again" "[ \$(runs) = $((before + 2)) ] && grep -q 'not on Friday' $W/claude.prompt"
+wake
+check "2.10: and then never again" "[ \$(runs) = $((before + 2)) ]"
+check "2.10: the Agent Inbox follows each session: working, trying again, working, done" "[ \"\$(live $l0)\" = working,idle,working,done ]"
+rows=$(st "new Set(s.live.slice($l0).map(c=>c.session)).size"); st "JSON.stringify(s.live.at(-1))" > "$W/live.out"
+check "2.10: on one row for this computer, naming the task" "[ $rows = 1 ] && grep -q '\"title\":\"Rotate the backups\"' $W/live.out"
+check "2.10: a mention in passing is left alone" "grep -q 'only have named you in passing' $W/claude.prompt"
+l1=$(st 's.live.length'); node bump.js q4 _a Alex "@Server ask me something" T3
+FAKE_ASK=1 wake
+check "2.10: a session that ends on a question shows as needing you" "[ \"\$(live $l1)\" = working,needs_you ] && st 's.live.at(-1).text' | grep -q 'Waiting for your answer: Ship it?'"
+node -e "const fs=require('fs'),f=process.env.MOCK_STATE;const p=JSON.parse(fs.readFileSync(f+'.snap','utf8'));p.tasks.find(t=>t.title==='Decide: Ship it?').status='Completed';fs.writeFileSync(f+'.snap',JSON.stringify(p));const s=JSON.parse(fs.readFileSync(f,'utf8'));s.records.snapshot.fields.sha.value='closed';fs.writeFileSync(f,JSON.stringify(s))"
+wake
+check "2.10: a question closed without an answer isn't a yes" "grep -q 'closed without an answer, so don.t take it as a yes' $W/claude.prompt"
+l2=$(st 's.live.length'); node bump.js q5 _a Alex "@Server slow" T3
+FAKE_SLEEP=30 WF_WAKE_MAX_SECONDS=2 wake
+check "2.10: a session stopped at the time limit shows as needing you" "[ \"\$(live $l2)\" = working,needs_you ]"
+
+# 2.10 (WorkFlow 6.3.5): the Mac's assistant renamed to Mac.
+node -e "const fs=require('fs'),f=process.env.MOCK_STATE;let p;try{p=JSON.parse(fs.readFileSync(f+'.snap','utf8'))}catch(_){p=JSON.parse(JSON.stringify(require('./mock.js').snap))}p.macAssistant='Mac';fs.writeFileSync(f+'.snap',JSON.stringify(p));const s=JSON.parse(fs.readFileSync(f,'utf8'));s.records.snapshot.fields.sha.value='renamed';fs.writeFileSync(f,JSON.stringify(s))"
+node drive.js '[["workflow_hand_off",{"task":"T2","to":"Claude","note":"your turn"}]]' > "$W/r1.out"
+check "2.10: handing to Claude reaches a renamed Mac by its new name" "later | grep -q '@Mac handing this over to you. your turn' && later | grep -q '\"assignee\":\"Mac\"'"
+node -r ./mock.js "$SERVER" setup --api-token A --web-token "$(st s.token)" --name mac --takeover > "$W/r2.out" 2>&1
+check "2.10: the Mac's new name can't be taken, even with --takeover" "grep -q 'is what the assistant on your Mac is called' $W/r2.out"
 kill $MAC
 
 exit $fail

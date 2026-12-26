@@ -116,7 +116,9 @@ reaches it rather than the Mac's own Claude:
   which covers Claude Desktop, where the name is a setting. Use
   `setup --takeover` when this computer replaces the other one. A name frees
   up by itself once its computer has been silent for two weeks.
-- `@Claude` always means Claude on the Mac. A companion can't take that name,
+- `@Claude` means the assistant on the Mac, unless you renamed it there
+  (Settings → Agent Bridge → Assistant Name, in WorkFlow versions that have
+  it). Then its new name calls it. A companion can't take either name,
   and mentions match whole words only, so `@Claude2` never wakes the Mac.
 
 Claude Desktop users set the name in the extension's settings.
@@ -230,6 +232,11 @@ person's reply counts, never another assistant's; tasks in shared projects
 can't ask; the command runs once, exactly as shown, within 24 hours. **Off
 until you run `workflow-companion approvals on` on this computer.**
 
+**Questions (2.10).** For a yes or no, an assistant can put a card on your
+phone: Allow, Allow until a date, or Refuse. Each question is a task of its
+own, "Decide: …", which closes when you answer; the assistant is then woken on
+the task it asked from. Needs WorkFlow 6.1.
+
 **Inbox folder.** `workflow-companion inbox-on` makes `~/WorkFlow Inbox`
 (or `--folder`): drop a file in and it becomes a task with the file attached.
 A subfolder named after a project files it into that project. Filed files
@@ -286,7 +293,7 @@ approved commands it ran, and its last words.
 
 ## Tools
 
-18 tools (2.0 merged the earlier 37; the old names still work when called):
+19 tools (2.0 merged the earlier 37; the old names still work when called):
 
 | Tool | What it does |
 |---|---|
@@ -303,6 +310,7 @@ approved commands it ran, and its last words.
 | `workflow_draft_email` | A draft the user reviews and sends |
 | `workflow_watch` | Be woken about a task later |
 | `workflow_monitor` | Website, port, disk, process or file checks that wake you on a change |
+| `workflow_ask` | Ask the user a yes/no question they answer with a tap (WorkFlow 6.1) |
 | `workflow_approval` | Ask for, check and run an approved command |
 | `workflow_state` | Is the bridge working; `check: ping` or `doctor` |
 | `workflow_propose` | Suggest a change for the user to Apply or Decline (WorkFlow 5.6) |

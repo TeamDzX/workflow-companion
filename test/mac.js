@@ -15,7 +15,9 @@ setInterval(() => locked(() => {
       cmd.uploadBytes = up ? up.fields.snapshot.value.size : 0;
       delete s.records[cmd.upload];
     }
-    s.applied.push(cmd);
+    // 2.10: status reports for the Agent Inbox aren't work; kept apart, so the
+    // tests that count or read the last command see only work.
+    if (cmd.op === "report_status") (s.live = s.live || []).push(cmd); else s.applied.push(cmd);
     // As WorkFlow does: a change shows in the next published snapshot (1.9's
     // self-test reads it back). Only the two the self-test needs.
     if (cmd.op === "create_task" || (cmd.op === "update_task" && cmd.pinnedNote !== undefined)) {
@@ -37,7 +39,7 @@ setInterval(() => locked(() => {
       delete s.records[name];
       continue;
     }
-    s.records["receipt-" + name] = { recordName: "receipt-" + name, recordType: "BridgeReceipt", fields: { payload: { value: JSON.stringify({ id: cmd.id, op: cmd.op, status: "applied", message: "did " + cmd.op, taskID: cmd.taskID || (cmd.op === "create_task" ? "NEW-" + cmd.id.slice(-6) : undefined) }) } } };
+    s.records["receipt-" + name] = { recordName: "receipt-" + name, recordType: "BridgeReceipt", fields: { payload: { value: JSON.stringify({ id: cmd.id, op: cmd.op, status: "applied", message: "did " + cmd.op, proposal: cmd.op === "ask_decision" ? "K7M2" : undefined, taskID: cmd.taskID || (cmd.op === "create_task" ? "NEW-" + cmd.id.slice(-6) : undefined) }) } } };
     delete s.records[name];
   }
   const t = `${STATE}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, STATE);
